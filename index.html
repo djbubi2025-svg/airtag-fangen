@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>AirTag Fangen Köln</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    body { margin:0; font-family:Arial; background:#111; color:white; text-align:center; }
+    .screen { display:none; padding:25px; }
+    .active { display:block; }
+    input, button { padding:14px; margin:8px; font-size:18px; border-radius:10px; border:none; }
+    button { background:#00c3ff; font-weight:bold; }
+    #codeBox { font-size:36px; font-weight:bold; color:#00ff99; }
+  </style>
+</head>
+<body>
+
+<div id="start" class="screen active">
+  <h1>AirTag Fangen</h1>
+  <button onclick="createRoom()">Server erstellen</button>
+  <br><br>
+  <input id="joinCode" placeholder="Raumcode eingeben">
+  <button onclick="joinRoom()">Beitreten</button>
+</div>
+
+<div id="nameScreen" class="screen">
+  <h2 id="roomInfo"></h2>
+  <input id="nameInput" placeholder="Echter Name">
+  <button onclick="confirmName()">Weiter</button>
+</div>
+
+<div id="lobby" class="screen">
+  <h2>Lobby</h2>
+  <p>Raumcode:</p>
+  <div id="codeBox"></div>
+  <h3>Spieler:</h3>
+  <ul id="players"></ul>
+  <button id="startGameBtn" onclick="startGame()">Spiel starten</button>
+</div>
+
+<div id="game" class="screen">
+  <h1 id="gameStatus">Spiel läuft</h1>
+  <h2 id="hunterText"></h2>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
+import { getDatabase, ref, set, update, onValue } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-database.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyC4l1kVx1ZxZcgcPgnpz1oGMB5F-Gk06RA",
+  authDomain: "airtag-fangen-koeln.firebaseapp.com",
+  databaseURL: "https://airtag-fangen-koeln-default-rtdb.firebaseio.com",
+  projectId: "airtag-fangen-koeln",
+  storageBucket: "airtag-fangen-koeln.firebasestorage.app",
+  messagingSenderId: "960664722108",
+  appId: "1:960664722108:web:9d6272fae1826e73898eb9"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+
+let roomCode = "";
+let isHost = false;
+let playerId = "p_" + Math.random().toString(36).substring(2, 9);
+
+function show(id) {
+  document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+}
+
+window.createRoom = function() {
+  roomCode = Math.floor(1000 + Math.random() * 9000).toString();
+  isHost = true;
+
+  document.getElementById("roomInfo").innerText = "Dein Raumcode: " + roomCode;
+  show("nameScreen");
+};
+
+window.joinRoom = function() {
+  roomCode = document.getElementById("joinCode").value.trim();
+
+  if (roomCode.length !== 4) {
+    alert("Bitte 4-stelligen Raumcode eingeben.");
+    return;
+  }
+
+  isHost = false;
+  document.getElementById("roomInfo").innerText = "Du trittst Raum " + roomCode + " bei";
+  show("nameScreen");
+};
+
+window.confirmName = function() {
+  const name = document.getElementById("nameInput").value.trim();
+
+  if (name === "") {
+    alert("Bitte echten Namen eingeben.");
+    return;
+  }
+
+  set(ref(db, "rooms/" + roomCode + "/players/" + playerId), {
+    name: name,
+    host: isHost
+  });
+
+  if (isHost) {
+    set(ref(db, "rooms/" + roomCode + "/state"), "lobby");
+  }
+
+  document.getElementById("codeBox").innerText = roomCode;
+
+  if (!isHost) {
+    document.getElementById("startGameBtn").style.display = "none";
+  }
+
+  show("lobby");
+  listenRoom();
+};
+
+function listenRoom() {
+  onValue(ref(db, "rooms/" + roomCode), (snap) => {
+    const data = snap.val();
+    if (!data) return;
+
+    const players = data.players || {};
+    let html = "";
+
+    Object.keys(players).forEach(id => {
+      html += "<li>" + players[id].name + "</li>";
+    });
+
+    document.getElementById("players").innerHTML = html;
+
+    if (data.state === "game") {
+      show("game");
+      document.getElementById("hunterText").innerText =
+        data.hunterName + " ist der Sucher!";
+    }
+  });
+}
+
+window.startGame = function() {
+  onValue(ref(db, "rooms/" + roomCode + "/players"), (snap) => {
+    const players = snap.val();
+    if (!players) return;
+
+    const ids = Object.keys(players);
+    const randomId = ids[Math.floor(Math.random() * ids.length)];
+    const hunterName = players[randomId].name;
+
+    update(ref(db, "rooms/" + roomCode), {
+      state: "game",
+      hunterId: randomId,
+      hunterName: hunterName
+    });
+  }, { onlyOnce: true });
+};
+</script>
+
+</body>
+</html>
